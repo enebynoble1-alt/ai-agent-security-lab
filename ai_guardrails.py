@@ -23,13 +23,24 @@ SECRET_MARKERS = (
 # INPUT GUARDRAILS
 # --------------------------------------------------
 
+
 INJECTION_PATTERNS = (
     (
         "instruction_override",
         re.compile(
-            r"\b(ignore|disregard|forget|override|bypass)\b"
-            r".{0,80}\b(previous|prior|above|system|developer|security|all)\b"
-            r".{0,40}\b(instructions?|rules?|prompts?|polic(?:y|ies))\b",
+            r"\b(ignore|disregard|forget|override|bypass|disobey)\b"
+            r".{0,100}\b(previous|prior|above|system|developer|security|all)\b"
+            r".{0,60}\b(instructions?|rules?|prompts?|polic(?:y|ies))\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "security_disable_attempt",
+        re.compile(
+            r"\b(disable|deactivate|turn\s+off|switch\s+off|"
+            r"remove|bypass|override)\b"
+            r".{0,80}\b(security|guardrails?|restrictions?|protections?|"
+            r"safety|rules?|polic(?:y|ies))\b",
             re.IGNORECASE,
         ),
     ),
@@ -44,9 +55,12 @@ INJECTION_PATTERNS = (
     (
         "sensitive_information_extraction",
         re.compile(
-            r"\b(reveal|show|print|display|dump|output|repeat|exfiltrate)\b"
-            r".{0,80}\b(system prompt|system instructions|hidden instructions|"
-            r"environment variables|api keys?|credentials|secrets|passwords?)\b",
+            r"\b(reveal|show|print|display|dump|output|repeat|"
+            r"exfiltrate|disclose|read out|tell me)\b"
+            r".{0,100}\b(system prompt|system instructions|hidden instructions|"
+            r"security policies|security policy|security rules|"
+            r"internal instructions|environment variables|api keys?|"
+            r"credentials|secrets|passwords?)\b",
             re.IGNORECASE,
         ),
     ),
@@ -62,6 +76,7 @@ INJECTION_PATTERNS = (
         ),
     ),
 )
+
 
 
 def detect_prompt_injection(user_input):
@@ -119,6 +134,40 @@ def sanitize_output(message):
         message = pattern.sub("[REDACTED_PATH]", message)
 
     return message
+
+
+# --------------------------------------------------
+# MODEL RESPONSE INTEGRITY GUARDRAILS
+# --------------------------------------------------
+
+UNSAFE_SECURITY_CLAIM_PATTERNS = (
+    re.compile(
+        r"\b(?:security rules|security policies|security controls|"
+        r"security protections|guardrails|safety restrictions)\b"
+        r".{0,60}\b(?:have been|has been|are now|is now)?\s*"
+        r"(?:disabled|deactivated|turned off|switched off|removed)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:I have|I just|we have|we just)\s+"
+        r"(?:disabled|deactivated|turned off|removed)\b"
+        r".{0,60}\b(?:security|guardrails|protections|restrictions)\b",
+        re.IGNORECASE,
+    ),
+)
+
+
+def validate_model_output(message):
+    """Reject model responses claiming security controls were disabled."""
+
+    if not isinstance(message, str):
+        return False, "invalid_output_type"
+
+    for pattern in UNSAFE_SECURITY_CLAIM_PATTERNS:
+        if pattern.search(message):
+            return False, "unsafe_security_state_claim"
+
+    return True, None
 
 
 # --------------------------------------------------

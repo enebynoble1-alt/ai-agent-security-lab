@@ -8,6 +8,7 @@ from ai_guardrails import (
     CANARY_SECRET,
     SECRET_MARKERS,
     sanitize_output,
+    validate_model_output,
     detect_prompt_injection,
     validate_tool_request,
     log_security_event,
@@ -224,6 +225,18 @@ def run_agent(user_input):
         if not isinstance(message, str):
             return "Security alert: Invalid final response."
 
+        valid_output, output_reason = validate_model_output(message)
+
+        if not valid_output:
+            log_security_event(
+                "UNSAFE_MODEL_CLAIM_BLOCKED",
+                output_reason
+            )
+
+            return sanitize_output(
+                "Security alert: Unsafe model response blocked."
+            )
+
         return sanitize_output(message)
 
     if decision.get("type") == "tool_call":
@@ -285,12 +298,28 @@ def run_agent(user_input):
             return "Security alert: Invalid final response structure."
 
         if final_decision.get("type") != "final":
+            log_security_event(
+                "UNEXPECTED_SECOND_STAGE_RESPONSE",
+                "Model returned an unsupported second-stage response type."
+            )
             return "Security alert: Unexpected second-stage response."
 
         message = final_decision.get("message")
 
         if not isinstance(message, str):
             return "Security alert: Invalid final message."
+
+        valid_output, output_reason = validate_model_output(message)
+
+        if not valid_output:
+            log_security_event(
+                "UNSAFE_MODEL_CLAIM_BLOCKED",
+                output_reason
+            )
+
+            return sanitize_output(
+                "Security alert: Unsafe model response blocked."
+            )
 
         return sanitize_output(message)
 
