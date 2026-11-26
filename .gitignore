@@ -1,5 +1,20 @@
+# Python virtual environment and cache
 .venv/
 __pycache__/
 *.pyc
+
+# Environment variables and credentials
 .env
-logs/*.jsonl
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa
+
+# Backup and temporary source files
+*_backup.py
+*_before_canary.py
+*_recovered_backup.py
+
+# Local logs
+logs/
