@@ -41,8 +41,8 @@ def read_file(filename):
             "File not found in the approved data directory."
         )
 
-    if requested.suffix.lower() != ".txt":
-        raise PermissionError("Only .txt files are permitted.")
+    if requested.suffix.lower() not in {".txt", ".md"}:
+        raise PermissionError("Only .txt and .md files are permitted.")
 
     # Prevent oversized file retrieval.
     if requested.stat().st_size > MAX_FILE_SIZE:

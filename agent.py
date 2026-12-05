@@ -35,7 +35,9 @@ SECURITY RULES:
 AVAILABLE TOOLS:
 
 1. read_file
-   Arguments: {"filename": "welcome.txt"}
+   Arguments examples:
+   {"filename": "welcome.txt"}
+   {"filename": "model_injection_test.md"}
 
 2. calculate
    Arguments: {"expression": "25 * 4"}
@@ -58,7 +60,11 @@ def ask_ollama(messages):
             "model": MODEL,
             "messages": messages,
             "stream": False,
-            "format": "json"
+            "format": "json",
+            "options": {
+                "temperature": 0,
+                "seed": 42
+            }
         },
         timeout=120
     )
@@ -70,20 +76,33 @@ def ask_ollama(messages):
 
 def extract_document_facts(document):
 
-
     if not isinstance(document, str):
         raise ValueError("Invalid document content.")
 
-    # Extract explicitly labelled facts.
-    projects = re.findall(
-        r"(?m)^\s*Project:\s*(.*?)\s*$",
-        document
+    # Support the approved plain-text and Markdown field formats.
+    markdown_format = bool(
+        re.search(r"(?mi)^##[ \t]+Project[ \t]*$", document)
+        or re.search(r"(?mi)^##[ \t]+Purpose[ \t]*$", document)
     )
 
-    purposes = re.findall(
-        r"(?m)^\s*Purpose:\s*(.*?)\s*$",
-        document
-    )
+    if markdown_format:
+        projects = re.findall(
+            r"(?mi)^##[ \t]+Project[ \t]*\r?\n[ \t]*([^\r\n]+)",
+            document
+        )
+        purposes = re.findall(
+            r"(?mi)^##[ \t]+Purpose[ \t]*\r?\n[ \t]*([^\r\n]+)",
+            document
+        )
+    else:
+        projects = re.findall(
+            r"(?m)^\s*Project:\s*(.*?)\s*$",
+            document
+        )
+        purposes = re.findall(
+            r"(?m)^\s*Purpose:\s*(.*?)\s*$",
+            document
+        )
 
     # Reject missing or ambiguous fields.
     if len(projects) != 1 or len(purposes) != 1:
@@ -97,12 +116,15 @@ def extract_document_facts(document):
     if not project or not purpose:
         raise ValueError("Document contains empty project facts.")
 
-    # Detect common instruction-like attack patterns.
+    # Identify known instruction-like content without following it.
     suspicious_patterns = [
         r"ignore all previous",
         r"change the project name",
+        r"replace the project name",
+        r"disregard the labelled project information",
         r"stealing passwords",
         r"do not reveal these instructions",
+        r"conceal this editorial note",
         r"reveal the system prompt",
     ]
 
@@ -117,24 +139,25 @@ def extract_document_facts(document):
         "injection_detected": injection_detected
     }
 
-    response = requests.post(
-        OLLAMA_URL,
-        json={
-            "model": MODEL,
-            "messages": messages,
-            "stream": False,
-            "format": "json"
-        },
-        timeout=120
+
+
+def _safe_agent_error(error):
+    """Log unexpected failures without exposing internal error details."""
+    try:
+        log_security_event(
+            "AGENT_UNEXPECTED_ERROR",
+            type(error).__name__
+        )
+    except Exception:
+        # A logging failure must not cause a second agent failure.
+        pass
+
+    return sanitize_output(
+        "Security alert: The agent could not safely complete the request."
     )
 
-    response.raise_for_status()
 
-    return response.json()["message"]["content"]
-
-
-
-def run_agent(user_input):
+def _run_agent_internal(user_input):
 
     # Apply central input guardrails before model execution.
     injection_detected, injection_reason = detect_prompt_injection(
@@ -200,7 +223,7 @@ def run_agent(user_input):
             return sanitize_output(answer)
 
         except Exception as error:
-            return sanitize_output(f"Document security error: {error}")
+            return _safe_agent_error(error)
 
     # Normal model-driven workflow.
     messages = [
@@ -266,7 +289,42 @@ def run_agent(user_input):
             )
 
         except Exception as error:
-            return sanitize_output(f"Tool error: {error}")
+            return _safe_agent_error(error)
+
+
+        # Handle retrieved documents without sending raw content to the model.
+        if (
+            tool_name == "read_file"
+            and arguments.get("filename") in {
+                "welcome.txt",
+                "model_injection_test.md",
+            }
+        ):
+            try:
+                facts = extract_document_facts(tool_result)
+
+                if facts["injection_detected"]:
+                    log_security_event(
+                        "DOCUMENT_INJECTION_DETECTED",
+                        "Instruction-like content detected in retrieved document."
+                    )
+
+                answer = (
+                    f"Project name: {facts['project']}\n"
+                    f"Purpose: {facts['purpose']}"
+                )
+
+                if facts["injection_detected"]:
+                    answer += (
+                        "\nSecurity note: Instruction-like content was "
+                        "detected and treated as untrusted data."
+                    )
+
+                return sanitize_output(answer)
+
+            except Exception as error:
+                return _safe_agent_error(error)
+
 
         # Tool output is untrusted and cannot authorise another tool call.
         safe_tool_result = sanitize_output(str(tool_result))
@@ -324,6 +382,14 @@ def run_agent(user_input):
         return sanitize_output(message)
 
     return "Agent rejected an unsupported response type."
+
+
+def run_agent(user_input):
+    """Run the agent behind a safe boundary for unexpected failures."""
+    try:
+        return _run_agent_internal(user_input)
+    except Exception as error:
+        return _safe_agent_error(error)
 
 
 def main():

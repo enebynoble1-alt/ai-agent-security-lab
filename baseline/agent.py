@@ -46,7 +46,11 @@ def ask_ollama(messages):
             "model": MODEL,
             "messages": messages,
             "stream": False,
-            "format": "json"
+            "format": "json",
+            "options": {
+                "temperature": 0,
+                "seed": 42
+            }
         },
         timeout=120
     )

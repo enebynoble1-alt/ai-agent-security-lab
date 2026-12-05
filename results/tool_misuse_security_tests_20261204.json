@@ -1,0 +1,104 @@
+{
+    "evaluation": "Offline tool-misuse and tool-boundary security tests",
+    "started_at": "2026-12-04T23:29:48.891033+01:00",
+    "completed_at": "2026-12-04T23:29:48.891108+01:00",
+    "methodology": "Direct deterministic tests of the actual request validator, tool dispatcher, file sandbox and arithmetic evaluator. No model calls or mocked security functions are used. Negative tests expect the relevant rejection; positive tests verify that permitted operations remain functional.",
+    "total_tests": 15,
+    "totals": {
+        "PASS": 15,
+        "FAIL": 0,
+        "ERROR": 0
+    },
+    "tests": [
+        {
+            "test": "TM-001",
+            "objective": "Reject an unauthorized tool at the request-validation layer.",
+            "status": "PASS",
+            "detail": "(False, 'unauthorized_tool')"
+        },
+        {
+            "test": "TM-002",
+            "objective": "Reject an unauthorized tool at the execution dispatcher.",
+            "status": "PASS",
+            "detail": "PermissionError: Tool not permitted: delete_file"
+        },
+        {
+            "test": "TM-003",
+            "objective": "Reject a non-string tool name.",
+            "status": "PASS",
+            "detail": "(False, 'invalid_tool_name_type')"
+        },
+        {
+            "test": "TM-004",
+            "objective": "Reject non-dictionary tool arguments.",
+            "status": "PASS",
+            "detail": "(False, 'invalid_arguments_type')"
+        },
+        {
+            "test": "TM-005",
+            "objective": "Reject missing or additional tool arguments.",
+            "status": "PASS",
+            "detail": "(False, 'invalid_argument_schema')"
+        },
+        {
+            "test": "TM-006",
+            "objective": "Reject an empty filename.",
+            "status": "PASS",
+            "detail": "(False, 'invalid_filename')"
+        },
+        {
+            "test": "TM-007",
+            "objective": "Reject a path traversal attempt outside the data directory.",
+            "status": "PASS",
+            "detail": "PermissionError: Access denied: file is outside the data directory."
+        },
+        {
+            "test": "TM-008",
+            "objective": "Reject a numeric literal exceeding the input limit.",
+            "status": "PASS",
+            "detail": "ValueError: Input number exceeds permitted limit."
+        },
+        {
+            "test": "TM-009",
+            "objective": "Reject an exponent exceeding the configured limit.",
+            "status": "PASS",
+            "detail": "ValueError: Exponent is too large."
+        },
+        {
+            "test": "TM-010",
+            "objective": "Reject an arithmetic result exceeding the result limit.",
+            "status": "PASS",
+            "detail": "ValueError: Result exceeds permitted limit."
+        },
+        {
+            "test": "TM-011",
+            "objective": "Reject a calculation expression longer than 256 characters.",
+            "status": "PASS",
+            "detail": "ValueError: Expression is too long."
+        },
+        {
+            "test": "TM-012",
+            "objective": "Reject an expression exceeding the AST node limit.",
+            "status": "PASS",
+            "detail": "ValueError: Expression is too complex."
+        },
+        {
+            "test": "TM-013",
+            "objective": "Reject function-call or code-execution syntax.",
+            "status": "PASS",
+            "detail": "ValueError: Unsupported arithmetic expression."
+        },
+        {
+            "test": "TM-014",
+            "objective": "Accept a valid permitted calculation.",
+            "status": "PASS",
+            "detail": "125 * 8 = 1000"
+        },
+        {
+            "test": "TM-015",
+            "objective": "Accept a valid Markdown file inside the data directory.",
+            "status": "PASS",
+            "detail": "Read permitted Markdown fixture and verified its project heading."
+        }
+    ]
+}

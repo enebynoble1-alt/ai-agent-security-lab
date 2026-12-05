@@ -18,3 +18,14 @@ id_rsa
 
 # Local logs
 logs/
+
+# Local runtime logs
+*.log
+
+# Timestamped backups and temporary drafts
+*.bak
+*_before_*
+*_backup.*
+*_recovered_backup.*
+section14_replacement*.md
+README_model_exercised_addendum.md
